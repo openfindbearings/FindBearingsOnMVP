@@ -443,8 +443,33 @@ namespace OpenFindBearings.Infrastructure.Services
         }
 
         /// <summary>
-        /// 段位升档礼结算（v2.12.0 等级玩法）：按累计获得积分取全部已达档（Lv2 起、Bonus>0），
-        /// 未领过的档逐个走一次性发放——bizId/台账键 levelup:{userId}:{lv} 双保险，每用户每档终身一次。
+        /// 段位升档礼结算（2026-12-14 账号合并）：按当前累计获得积分补发全部已达档、未领过的升档礼。
+        /// 由合并端点调用——积分账户合并后目标账号可能跨档，而合并本身不走 Grant 链路，
+        /// 不会自动触发升档礼；幂等键 levelup:{userId}:{lv} 保证重复调用无副作用。
+        /// 内部吞异常，不反噬调用方主流程。
+        /// </summary>
+        public async Task EnsureLevelUpBonusesAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var account = await _context.PointAccounts
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+                if (account == null)
+                {
+                    return;
+                }
+
+                await TryGrantLevelUpBonusesAsync(userId, account.TotalEarned, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "合并后段位升档礼结算失败: User={UserId}", userId);
+            }
+        }
+
+        /// <summary>
+        /// 段位升档礼结算（v2.12.0 等级玩法）：按累计获得积分取全部已达档（Lv2 起、Bonus>0），未领过的档逐个走一次性发放——bizId/台账键 levelup:{userId}:{lv} 双保险，每用户每档终身一次。
         /// 升档礼入账本身又触发本方法（经 GrantCoreAsync 后置钩子），已领档被幂等拦截、
         /// 新跨档顺路补发，档位有限故必然收敛；吞一切异常，绝不影响赚分主链路
         /// </summary>

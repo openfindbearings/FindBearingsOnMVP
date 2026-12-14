@@ -63,6 +63,14 @@ namespace OpenFindBearings.Api.Middleware
                 await HandleGuestUserAsync(context, mediator, sessionId);
             }
 
+            // 改动说明（2026-12-14）：注销/已合并账号在 HandleAuthenticatedUserAsync 里写入 401 后
+            // 只是 return 出该方法，若不在此终止管道，后续日志/限流/授权/端点仍会继续执行并重复
+            // 写响应，导致客户端读到截断的响应体（HttpClient 报 response ended prematurely）
+            if (context.Response.HasStarted)
+            {
+                return;
+            }
+
             await _next(context);
         }
 
@@ -133,6 +141,17 @@ namespace OpenFindBearings.Api.Middleware
                     {
                         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         await context.Response.WriteAsJsonAsync(new { message = "账户已注销" });
+                        return;
+                    }
+
+                    // 改动说明（2026-12-14 账号合并）：被吸收的第三方空号同样按软删处理，
+                    //   其 access token 是自包含 JWT 无法在认证中心吊销，只能在此拦截。
+                    //   返回专用错误码，客户端据此清本地凭证重新登录（openid 已转移到目标账号，
+                    //   重新登录自然落到合并后的账号）。
+                    if (user.IsMerged)
+                    {
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        await context.Response.WriteAsJsonAsync(new { code = "ACCOUNT_MERGED", message = "账号已合并，请重新登录" });
                         return;
                     }
 

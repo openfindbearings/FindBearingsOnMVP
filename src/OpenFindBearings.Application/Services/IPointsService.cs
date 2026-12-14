@@ -78,6 +78,14 @@ namespace OpenFindBearings.Application.Services
         /// </summary>
         /// <returns>本次发放分值（0=未达标/已发/规则停用）</returns>
         Task<int> TryGrantDailyComboAsync(Guid userId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 结算段位升档礼（2026-12-14 账号合并）：按当前累计获得积分补发所有已达档、未领过的升档礼。
+        /// 合并积分账户后目标账号可能跨档，需要主动触发一次；幂等键 levelup:{userId}:{lv} 保证重复调用无副作用。
+        /// 内部吞异常，不影响调用方主流程。
+        /// </summary>
+        /// <param name="userId">目标用户</param>
+        Task EnsureLevelUpBonusesAsync(Guid userId, CancellationToken cancellationToken = default);
     }
 
     /// <summary>

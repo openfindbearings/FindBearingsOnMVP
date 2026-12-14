@@ -25,6 +25,9 @@ namespace OpenFindBearings.Application.Extensions
                 LastLoginAt = user.LastLoginAt,
                 // 改动说明（v2.12.0）：透传注销标记，中间件据此拦截存量 token 的已注销账户请求
                 DeactivatedAt = user.DeactivatedAt,
+                // 改动说明（2026-12-14 账号合并）：透传合并标记，中间件据此拦截被吸收空号的存量令牌
+                IsMerged = user.IsMerged,
+                MergedToUserId = user.MergedToUserId,
                 CorrectionCount = 0
             };
         }

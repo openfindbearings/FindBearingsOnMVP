@@ -199,8 +199,11 @@ namespace OpenFindBearings.Infrastructure.Persistence.Repositories
         public async Task<int> GetRegistrationOrdinalAsync(DateTime registeredAt, CancellationToken cancellationToken = default)
         {
             // 改动说明（v2.8.0 G11）：注册序号 = 活跃业务用户中 CreatedAt 早于本次注册的数量 + 1
+            // 改动说明（2026-12-14 账号合并）：被吸收的空号不算注册用户，否则合并后序号虚高、
+            // 限量徽章（如前 100 位）会提前关闭窗口
             return await _context.Users
-                .CountAsync(u => u.IsActive && u.DeactivatedAt == null && u.CreatedAt < registeredAt, cancellationToken) + 1;
+                .CountAsync(u => u.IsActive && u.DeactivatedAt == null && !u.IsMerged
+                    && u.CreatedAt < registeredAt, cancellationToken) + 1;
         }
 
     /// <inheritdoc/>

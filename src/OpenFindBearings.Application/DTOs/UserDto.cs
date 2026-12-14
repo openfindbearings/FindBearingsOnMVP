@@ -95,5 +95,16 @@ namespace OpenFindBearings.Application.DTOs
         /// 注销时间（v2.12.0）：非空即已注销（软删冷静期），中间件按此拦截请求
         /// </summary>
         public DateTime? DeactivatedAt { get; set; }
+
+        /// <summary>
+        /// 账号已并入其他账号（2026-12-14 账号合并）：第三方空号被吸收后置位，
+        /// 中间件按此拦截其存量访问令牌；MergedToUserId 指向吸收后的目标业务用户
+        /// </summary>
+        public bool IsMerged { get; set; }
+
+        /// <summary>
+        /// 合并目标业务用户 Id（2026-12-14 账号合并）：IsMerged 为 true 时有效
+        /// </summary>
+        public Guid? MergedToUserId { get; set; }
     }
 }
