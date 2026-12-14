@@ -4,6 +4,7 @@ using OpenFindBearings.Domain.Entities;
 using OpenFindBearings.Domain.Repositories;
 using OpenFindBearings.Application.Commands.UserData;
 using Microsoft.AspNetCore.Mvc;
+using OpenFindBearings.Api.Extensions;
 using OpenFindBearings.Api.Helpers;
 using OpenFindBearings.Api.Services;
 using OpenFindBearings.Application.Services;
@@ -1150,24 +1151,51 @@ namespace OpenFindBearings.Api.Endpoints
             /// 合并第三方空号到当前账号（2026-12-12 账号合并）。
             /// 由 BFF 在 bind-social 返回 mergedAuthUserId 后调用；
             /// 只允许合并无手机号的历史账号，重复调用幂等。
+            /// 改动说明（2026-12-14）：来源 sub 由客户端自报无法自证关联，改为仅允许服务内部调用
+            /// （校验 X-Internal-Token）。BFF 的 bind-social 在吸收成功后带内部令牌调用，
+            /// 客户端拿不到该令牌，也就无法把任意空号的娱乐数据搬进自己账号。
             /// </summary>
             group.MapPost("/merge-account", async (
                 MergeAccountRequest request,
                 [FromServices] ICurrentUserService currentUser,
                 [FromServices] IMediator mediator,
+                [FromServices] IPointsService points,
+                [FromServices] IConfiguration configuration,
+                [FromServices] ILoggerFactory loggerFactory,
                 HttpContext httpContext) =>
             {
+                if (!InternalTokenValidator.IsValid(
+                        configuration, httpContext.Request.Headers["X-Internal-Token"].FirstOrDefault()))
+                {
+                    return ApiResponseHelper.Forbidden("仅允许服务内部调用", httpContext);
+                }
+
                 if (!currentUser.UserId.HasValue)
                     return ApiResponseHelper.Unauthorized(httpContext: httpContext);
 
                 var moved = await mediator.Send(new MergeUserAccountsCommand(
                     currentUser.UserId.Value, request.FromAuthUserId ?? string.Empty));
 
+                // 改动说明（2026-12-14 账号合并）：积分账户合并后累计积分可能跨档，
+                // 合并链路不走 Grant 结算，这里补一次升档礼（幂等键保证重复调用无副作用）
+                if (moved > 0)
+                {
+                    try
+                    {
+                        await points.EnsureLevelUpBonusesAsync(currentUser.UserId.Value, httpContext.RequestAborted);
+                    }
+                    catch (Exception ex)
+                    {
+                        loggerFactory.CreateLogger("MergeAccount")
+                            .LogWarning(ex, "合并后升档礼结算失败 UserId={UserId}", currentUser.UserId.Value);
+                    }
+                }
+
                 return ApiResponseHelper.Ok(new { moved }, httpContext: httpContext);
             })
             .WithName("MergeUserAccount")
             .WithSummary("合并第三方空号到当前账号")
-            .WithDescription("迁移收藏、关注、浏览历史、通知与偏好；只允许合并未绑定手机号的历史账号");
+            .WithDescription("迁移收藏、关注、浏览历史、通知、偏好与积分资产；只允许合并未绑定手机号的历史账号；仅服务内部调用");
             #endregion
         }
     }
