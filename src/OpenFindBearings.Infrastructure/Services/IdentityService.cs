@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Configuration;
+﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OpenFindBearings.Application.Services;
 using OpenFindBearings.Domain.Entities;
@@ -53,10 +53,27 @@ namespace OpenFindBearings.Infrastructure.Services
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase
             };
 
-            // 改动说明（2026-11-30）：区分"服务间调用地址"与"对外链接地址"——
-            // /api/users/* 走集群内 Identity:BaseUrl，inviteUrl 等给用户点的链接仍用公网 Authority
+            // 改动说明（2026-11-30）：区分"服务间调用地址"与"对外链接地址"——旧 /api/users/* 走集群内 Identity:BaseUrl；
+            // 改动说明（新认证服务迁移）：服务间用户接口改为租户级路径 /tenants/{tenantCode}/api/service/users/*，
+            // 令牌端点同租户路径；配置的 Identity:BaseUrl 若未带租户路径则自动补齐，公开链接仍使用 Authority。
             _publicAuthority = (_configuration["Authentication:Authority"] ?? "https://localhost:7201").TrimEnd('/');
-            _identityBaseUrl = (_configuration["Identity:BaseUrl"] ?? _publicAuthority).TrimEnd('/');
+            var tenantCode = _configuration["Identity:TenantCode"];
+            if (string.IsNullOrWhiteSpace(tenantCode))
+            {
+                const string tenantSegment = "/tenants/";
+                var idx = _publicAuthority.IndexOf(tenantSegment, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    var rest = _publicAuthority[(idx + tenantSegment.Length)..].Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                    tenantCode = rest;
+                }
+            }
+            tenantCode ??= "openfindbearings";
+            var configuredBase = _configuration["Identity:BaseUrl"]?.TrimEnd('/');
+            var baseUrl = string.IsNullOrWhiteSpace(configuredBase) ? _publicAuthority : configuredBase;
+            if (!baseUrl.EndsWith($"/tenants/{tenantCode}", StringComparison.OrdinalIgnoreCase))
+                baseUrl = $"{baseUrl}/tenants/{tenantCode}";
+            _identityBaseUrl = baseUrl;
         }
 
         #region 服务间令牌（2026-11-30 B）
@@ -92,8 +109,7 @@ namespace OpenFindBearings.Infrastructure.Services
                         ["grant_type"] = "client_credentials",
                         ["client_id"] = clientId,
                         ["client_secret"] = clientSecret,
-                        ["scope"] = "api:internal",
-                        ["realm"] = "openfindbearings"
+                        ["scope"] = _configuration["Identity:ServiceScope"] ?? "identity:service-users"
                     })
                 };
 
@@ -148,7 +164,7 @@ namespace OpenFindBearings.Infrastructure.Services
             try
             {
                 var response = await GetWithAuthAsync(
-                    $"{_identityBaseUrl}/api/users/by-email?email={Uri.EscapeDataString(email)}",
+                    $"{_identityBaseUrl}/api/service/users/by-email?email={Uri.EscapeDataString(email)}",
                     cancellationToken);
 
                 if (!response.IsSuccessStatusCode) return null;
@@ -168,7 +184,7 @@ namespace OpenFindBearings.Infrastructure.Services
             try
             {
                 var response = await GetWithAuthAsync(
-                    $"{_identityBaseUrl}/api/users/by-phone?phone={Uri.EscapeDataString(phone)}",
+                    $"{_identityBaseUrl}/api/service/users/by-phone?phone={Uri.EscapeDataString(phone)}",
                     cancellationToken);
 
                 if (!response.IsSuccessStatusCode) return null;
@@ -188,7 +204,7 @@ namespace OpenFindBearings.Infrastructure.Services
             try
             {
                 var response = await GetWithAuthAsync(
-                    $"{_identityBaseUrl}/api/users/{sub}",
+                    $"{_identityBaseUrl}/api/service/users/{sub}",
                     cancellationToken);
 
                 if (!response.IsSuccessStatusCode) return null;
@@ -276,7 +292,7 @@ namespace OpenFindBearings.Infrastructure.Services
         /// </summary>
         public async Task<bool> DeactivateUserAsync(string authUserId, CancellationToken cancellationToken = default)
         {
-            return await PostToIdentityAsync("/api/users/deactivate", new { subject = authUserId },
+            return await PostToIdentityAsync("/api/service/users/deactivate", new { subject = authUserId },
                 "注销认证账户", authUserId, cancellationToken);
         }
 
@@ -285,7 +301,7 @@ namespace OpenFindBearings.Infrastructure.Services
         /// </summary>
         public async Task<bool> AnonymizeUserAsync(string authUserId, CancellationToken cancellationToken = default)
         {
-            return await PostToIdentityAsync("/api/users/anonymize", new { subject = authUserId },
+            return await PostToIdentityAsync("/api/service/users/anonymize", new { subject = authUserId },
                 "匿名化认证账户", authUserId, cancellationToken);
         }
 
