@@ -79,7 +79,7 @@ namespace OpenFindBearings.Infrastructure.Services
         #region 服务间令牌（2026-11-30 B）
 
         /// <summary>
-        /// 获取服务间访问令牌：client_credentials 换 api:internal 的短期令牌并缓存。
+        /// 获取服务间访问令牌：client_credentials 换 identity:service-users 的短期令牌并缓存。
         /// 未配置 Identity:ClientSecret 时返回 null（调用方按未授权处理）。
         /// </summary>
         private async Task<string?> GetServiceTokenAsync(CancellationToken cancellationToken)
@@ -97,7 +97,7 @@ namespace OpenFindBearings.Infrastructure.Services
                 var clientSecret = _configuration["Identity:ClientSecret"];
                 if (string.IsNullOrWhiteSpace(clientSecret))
                 {
-                    _logger.LogWarning("未配置 Identity:ClientSecret，/api/users 调用将被拒绝");
+                    _logger.LogWarning("未配置 Identity:ClientSecret，服务间用户接口调用将被拒绝");
                     return null;
                 }
 
