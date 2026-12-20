@@ -221,7 +221,11 @@ namespace OpenFindBearings.Api.Endpoints
                     return ApiResponseHelper.BadRequest("该寻货已结束，会话只读", httpContext: httpContext);
 
                 var conv = await conversations.GetByDemandAndMerchantAsync(demandId, merchantId, httpContext.RequestAborted);
-                if (conv == null)
+                // 改动说明：新会话由 AddAsync 以 Added 状态跟踪，SaveChanges 会直接插入；
+                //   若再调用 UpdateAsync，EF 会把 Added 实体改成 Modified 并对不存在的行发 UPDATE，
+                //   导致首条消息必报并发冲突（表中无并发令牌列，按受影响行数判定）。
+                var isNewConversation = conv == null;
+                if (isNewConversation)
                 {
                     conv = new SourcingConversation(demandId, merchantId, demand.PublisherUserId, demand.PublisherMerchantId);
                     await conversations.AddAsync(conv, httpContext.RequestAborted);
@@ -232,7 +236,8 @@ namespace OpenFindBearings.Api.Endpoints
                 // 发送即视为本方已读到底；同时刷新会话最后活跃与摘要
                 conv.MarkRead(side.Value, DateTime.UtcNow);
                 conv.Touch(content, message.CreatedAt);
-                await conversations.UpdateAsync(conv, httpContext.RequestAborted);
+                if (!isNewConversation)
+                    await conversations.UpdateAsync(conv, httpContext.RequestAborted);
                 await unitOfWork.SaveChangesAsync(httpContext.RequestAborted);
 
                 return ApiResponseHelper.Ok(new

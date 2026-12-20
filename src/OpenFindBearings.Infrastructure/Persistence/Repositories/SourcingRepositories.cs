@@ -329,8 +329,10 @@ if (status.HasValue)
         /// <inheritdoc/>
         public Task UpdateAsync(SourcingConversation conversation, CancellationToken cancellationToken = default)
         {
-            // 仓储只负责标记 Modified，实际提交由 UnitOfWork（MediatR 管道）完成
-            _context.Set<SourcingConversation>().Update(conversation);
+            // 仓储只负责标记 Modified，实际提交由 UnitOfWork（MediatR 管道）完成。
+            // 改动说明：新实体仍处于 Added 状态时不能调用 Update()，否则会被改成 Modified 并对不存在的行发 UPDATE。
+            if (_context.Entry(conversation).State != Microsoft.EntityFrameworkCore.EntityState.Added)
+                _context.Set<SourcingConversation>().Update(conversation);
             return Task.CompletedTask;
         }
 
