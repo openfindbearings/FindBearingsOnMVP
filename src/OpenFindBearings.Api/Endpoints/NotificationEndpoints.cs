@@ -203,7 +203,9 @@ namespace OpenFindBearings.Api.Endpoints
                     dto.WeChatNotificationEnabled,
                     dto.EmailNotificationEnabled,
                     // 短信通道是否就绪（未接网关时前端隐藏短信开关，避免"勾了收不到"）
-                    smsGatewayReady = configuration.GetValue<bool?>("Sms:Enabled") ?? false
+                    smsGatewayReady = (configuration.GetValue<bool?>("Notifications:Sms:Enabled")
+                        ?? configuration.GetValue<bool?>("Sms:Enabled")
+                        ?? false)
                 }, httpContext: httpContext);
             })
             .WithName("GetNotificationPreferences")
