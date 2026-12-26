@@ -172,8 +172,13 @@ namespace OpenFindBearings.Infrastructure
 
             // ============ 5. 注册其他基础设施服务 ============
 
-            // 通知服务
+            // 通知服务（站内信 + 平台级外部通道，单平台部署配置驱动）
             services.AddScoped<INotificationService, NotificationService>();
+            services.AddScoped<OpenFindBearings.Infrastructure.Services.Notifications.IExternalNotificationChannel, OpenFindBearings.Infrastructure.Services.Notifications.EmailNotificationChannel>();
+            services.AddScoped<OpenFindBearings.Infrastructure.Services.Notifications.IExternalNotificationChannel, OpenFindBearings.Infrastructure.Services.Notifications.SmsNotificationChannel>();
+            services.AddScoped<OpenFindBearings.Infrastructure.Services.Notifications.IExternalNotificationChannel, OpenFindBearings.Infrastructure.Services.Notifications.WeChatNotificationChannel>();
+            services.AddHttpClient(OpenFindBearings.Infrastructure.Services.Notifications.SmsNotificationChannel.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+            services.AddHttpClient(OpenFindBearings.Infrastructure.Services.Notifications.WeChatNotificationChannel.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 
         // v1.32.0 积分底座：唯一写入口服务
         services.AddScoped<IPointsService, PointsService>();
